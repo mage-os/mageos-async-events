@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "87260fc7cce354770a589c2481838c0c",
+    "content-hash": "da788df4ac7db0f4503b2a4914aa81a3",
     "packages": [
         {
             "name": "brick/math",
@@ -2531,8 +2531,8 @@
             "version": "0.1.5",
             "dist": {
                 "type": "zip",
-                "url": "https://repo.magento.com/archives/magento/composer-dependency-version-audit-plugin/magento-composer-dependency-version-audit-plugin-0.1.5.0.zip",
-                "shasum": "5bbab92d2727217628a6806ad59d6c7fe1ec0651"
+                "url": "https://mirror.mage-os.org/packages/magento/composer-dependency-version-audit-plugin-0.1.5.zip",
+                "shasum": "fe54a6c60983f05bb18a7cbe3dba23a0de91c622"
             },
             "require": {
                 "composer-plugin-api": "^1.0 || ^2.0",
@@ -2550,6 +2550,11 @@
                     "Magento\\ComposerDependencyVersionAuditPlugin\\": "src/"
                 }
             },
+            "autoload-dev": {
+                "psr-4": {
+                    "Magento\\ComposerDependencyVersionAuditPlugin\\": "tests/Unit/Magento/ComposerDependencyVersionAuditPlugin/"
+                }
+            },
             "license": [
                 "OSL-3.0"
             ],
@@ -2560,8 +2565,8 @@
             "version": "103.0.6-p4",
             "dist": {
                 "type": "zip",
-                "url": "https://repo.magento.com/archives/magento/framework/magento-framework-103.0.6.0-patch4.zip",
-                "shasum": "d855f3d5646896986705ee74d30b4e954649642c"
+                "url": "https://mirror.mage-os.org/packages/magento/framework-103.0.6-p4.zip",
+                "shasum": "df49854672459dff6f4b4af593bc795a42959272"
             },
             "require": {
                 "colinmollenhour/php-redis-session-abstract": "^1.5",
@@ -2618,6 +2623,13 @@
                 "psr-4": {
                     "Magento\\Framework\\": ""
                 }
+            },
+            "archive": {
+                "exclude": [
+                    "Amqp",
+                    "Bulk",
+                    "MessageQueue"
+                ]
             },
             "license": [
                 "OSL-3.0",
@@ -5895,12 +5907,12 @@
     ],
     "aliases": [],
     "minimum-stability": "stable",
-    "stability-flags": [],
+    "stability-flags": {},
     "prefer-stable": false,
     "prefer-lowest": false,
     "platform": {
         "php": ">=8.1"
     },
-    "platform-dev": [],
-    "plugin-api-version": "2.6.0"
+    "platform-dev": {},
+    "plugin-api-version": "2.9.0"
 }
