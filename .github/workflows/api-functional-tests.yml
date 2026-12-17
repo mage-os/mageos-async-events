@@ -160,8 +160,8 @@ jobs:
       - name: Replace Configuration Settings for env
         working-directory: ../magento2/dev/tests/api-functional
         run: |
-          cp phpunit_rest.xml.dist phpunit_rest.xml
-          cp config/install-config-mysql.php.dist config/install-config-mysql.php
+          tee phpunit_rest.xml < phpunit_rest.xml.dist
+          tee config/install-config-mysql.php < config/install-config-mysql.php.dist
           sed -i 's/name="TESTS_MAGENTO_INSTALLATION" value="disabled"/name="TESTS_MAGENTO_INSTALLATION" value="enabled"/' phpunit_rest.xml
           sed -i 's#http://magento.url#http://127.0.0.1:8082/index.php/#' phpunit_rest.xml
           sed -i 's#</testsuites>#<testsuite name="mageos-async-events"><directory>../../../vendor/mage-os/mageos-async-events/Test/Api</directory></testsuite></testsuites>#' phpunit_rest.xml
@@ -179,14 +179,3 @@ jobs:
           vendor/bin/phpunit -c $(pwd)/dev/tests/api-functional/phpunit_rest.xml --testsuite mageos-async-events
         working-directory: ../magento2
         name: Run API Functional Tests
-
-      - name: Output async_event tables
-        if: always()
-        shell: bash
-        run: |
-          container=$(docker ps --filter "ancestor=${{ matrix.mysql }}" --format '{{.ID}}' | head -n1)
-          for table in async_event_subscriber async_event_subscriber_log; do
-            echo "== $table"
-            docker exec "$container" mariadb -uroot -prootpassword --table magento_functional_tests \
-              -e "SELECT * FROM $table" || true
-          done

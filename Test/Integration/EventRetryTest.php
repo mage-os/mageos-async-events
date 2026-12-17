@@ -104,11 +104,54 @@ class EventRetryTest extends TestCase
 
         $events = $connection->fetchAll($select);
 
+        $this->printTable('async_event_subscriber');
+        $this->printTable('async_event_subscriber_log');
+
         $this->assertNotEmpty($events);
 
         foreach ($events as $event) {
             // A batch should be retired for 3 times after the first attempt. 1 + 3
             $this->assertEquals(4, $event['events']);
         }
+    }
+
+    /**
+     * Print the contents of a table to stderr as an ASCII grid, to help debugging failed CI runs
+     */
+    private function printTable(string $name): void
+    {
+        $db = $this->connection->getConnection();
+        $rows = $db->fetchAll($db->select()->from($this->connection->getTableName($name)));
+
+        $out = PHP_EOL . "== $name (" . count($rows) . ' rows)' . PHP_EOL;
+
+        if ($rows) {
+            $columns = array_keys($rows[0]);
+            $cells = array_map(
+                fn(array $row) => array_map(
+                    fn($value) => mb_strimwidth((string)($value ?? 'NULL'), 0, 60, '...'),
+                    array_values($row)
+                ),
+                $rows
+            );
+            $widths = [];
+            foreach ($columns as $i => $column) {
+                $widths[$i] = max(mb_strlen($column), ...array_map(fn($row) => mb_strlen($row[$i]), $cells));
+            }
+            $line = fn(array $values) => '| ' . implode(' | ', array_map(
+                fn($value, $i) => str_pad($value, $widths[$i]),
+                $values,
+                array_keys($values)
+            )) . ' |' . PHP_EOL;
+            $separator = '+' . implode('+', array_map(fn($w) => str_repeat('-', $w + 2), $widths)) . '+' . PHP_EOL;
+
+            $out .= $separator . $line($columns) . $separator;
+            foreach ($cells as $row) {
+                $out .= $line($row);
+            }
+            $out .= $separator;
+        }
+
+        fwrite(STDERR, $out);
     }
 }
