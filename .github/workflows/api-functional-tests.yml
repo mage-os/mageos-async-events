@@ -164,17 +164,26 @@ jobs:
           cp config/install-config-mysql.php.dist config/install-config-mysql.php
           sed -i 's/name="TESTS_MAGENTO_INSTALLATION" value="disabled"/name="TESTS_MAGENTO_INSTALLATION" value="enabled"/' phpunit_rest.xml
           sed -i 's#http://magento.url#http://127.0.0.1:8082/index.php/#' phpunit_rest.xml
+          sed -i 's#</testsuites>#<testsuite name="mageos-async-events"><directory>../../../vendor/mage-os/mageos-async-events/Test/Api</directory></testsuite></testsuites>#' phpunit_rest.xml
           sed -i 's/value="admin"/value="Test Webservice User"/' phpunit_rest.xml
           sed -i 's/value="123123q"/value="Test Webservice API key"/' phpunit_rest.xml
           sed -i "s,http://localhost/,http://127.0.0.1:8082/index.php/," config/install-config-mysql.php
-          sed -i "s/'db-host'                      => 'localhost'/'db-host' => '127.0.0.1'/" config/install-config-mysql.php
-          sed -i "s/'db-user'                      => 'root'/'db-user' => 'user'/" config/install-config-mysql.php
-          sed -i "s/'db-password'                  => ''/'db-password' => 'password'/" config/install-config-mysql.php
-          sed -i "s/'elasticsearch-host'           => 'localhost'/'elasticsearch-host' => '127.0.0.1'/" config/install-config-mysql.php
+          sed -i -E "s/'db-host'[[:space:]]*=>[[:space:]]*'localhost'/'db-host' => '127.0.0.1'/" config/install-config-mysql.php
+          sed -i -E "s/'db-user'[[:space:]]*=>[[:space:]]*'root'/'db-user' => 'user'/" config/install-config-mysql.php
+          sed -i -E "s/'db-password'[[:space:]]*=>[[:space:]]*''/'db-password' => 'password'/" config/install-config-mysql.php
+          sed -i -E "s/'elasticsearch-host'[[:space:]]*=>[[:space:]]*'localhost'/'elasticsearch-host' => '127.0.0.1'/" config/install-config-mysql.php
 
       - run: |
           php -S 127.0.0.1:8082 -t ./pub/ ./phpserver/router.php &
           sleep 5
-          vendor/bin/phpunit -c $(pwd)/dev/tests/api-functional/phpunit_rest.xml vendor/mage-os/mageos-async-events/Test/Api
+          vendor/bin/phpunit -c $(pwd)/dev/tests/api-functional/phpunit_rest.xml --testsuite mageos-async-events
         working-directory: ../magento2
         name: Run API Functional Tests
+
+      - name: Dump async_event tables
+        if: always()
+        shell: bash
+        run: |
+          container=$(docker ps --filter "ancestor=${{ matrix.mysql }}" --format '{{.ID}}' | head -n1)
+          docker exec "$container" mariadb-dump -uroot -prootpassword --skip-extended-insert --skip-comments \
+            magento_functional_tests async_event_subscriber async_event_subscriber_log || true
