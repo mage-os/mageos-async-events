@@ -157,15 +157,22 @@ jobs:
           COMPOSER_CACHE_DIR: ${{ steps.composer-cache.outputs.dir }}
           COMPOSER_AUTH: ${{ secrets.composer_auth }}
 
-      # Magento's integration framework shells out to `mysqldump`. The runner's MySQL 8.4 client fails against
-      # MariaDB (no information_schema.COLUMN_STATISTICS), so use the MariaDB client, which provides compatible
-      # `mysql` and `mysqldump` commands.
-      - name: Install MariaDB client
+      - name: Install MariaDB client (TLS disabled)
         shell: bash
         run: |
           sudo apt-get update
           sudo apt-get install -y mariadb-client
-          mysqldump --version
+
+          # The 11.x client requires TLS by default, but the older MariaDB service containers have none.
+          # Magento calls `mysql`/`mysqldump` with its own --defaults-file (so config files can't be used),
+          # so wrap them to disable TLS for this throwaway test database. The flag goes last because
+          # --defaults-file must be the first option.
+          mkdir -p "$RUNNER_TEMP/bin"
+          printf '#!/bin/sh\nexec /usr/bin/mariadb-dump "$@" --skip-ssl\n' > "$RUNNER_TEMP/bin/mysqldump"
+          printf '#!/bin/sh\nexec /usr/bin/mariadb "$@" --skip-ssl\n' > "$RUNNER_TEMP/bin/mysql"
+          chmod +x "$RUNNER_TEMP"/bin/*
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/bin/mysqldump" --version
 
       - name: Replace Configuration Settings for env
         working-directory: ../magento2/dev/tests/integration
