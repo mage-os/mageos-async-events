@@ -168,8 +168,8 @@ jobs:
           # so wrap them to disable TLS for this throwaway test database. The flag goes last because
           # --defaults-file must be the first option.
           mkdir -p "$RUNNER_TEMP/bin"
-          printf '#!/bin/sh\nexec /usr/bin/mariadb-dump "$@" --skip-ssl\n' > "$RUNNER_TEMP/bin/mysqldump"
-          printf '#!/bin/sh\nexec /usr/bin/mariadb "$@" --skip-ssl\n' > "$RUNNER_TEMP/bin/mysql"
+          printf '#!/bin/sh\necho "mysqldump $* --skip-ssl" >> "%s/db-client.log"\nexec /usr/bin/mariadb-dump "$@" --skip-ssl\n' "$RUNNER_TEMP" > "$RUNNER_TEMP/bin/mysqldump"
+          printf '#!/bin/sh\necho "mysql $* --skip-ssl" >> "%s/db-client.log"\nexec /usr/bin/mariadb "$@" --skip-ssl\n' "$RUNNER_TEMP" > "$RUNNER_TEMP/bin/mysql"
           chmod +x "$RUNNER_TEMP"/bin/*
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
           "$RUNNER_TEMP/bin/mysqldump" --version
@@ -207,5 +207,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: setup-dump-${{ matrix.job_title }}
-          path: ${{ runner.workspace }}/magento2/dev/tests/integration/tmp/sandbox-*/setup_dump_*.sql
+          path: |
+            ${{ runner.workspace }}/magento2/dev/tests/integration/tmp/sandbox-*/setup_dump_*.sql
+            ${{ runner.temp }}/db-client.log
           if-no-files-found: warn
