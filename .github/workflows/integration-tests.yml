@@ -174,6 +174,15 @@ jobs:
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
           "$RUNNER_TEMP/bin/mysqldump" --version
 
+      - name: Check database client resolution
+        shell: bash
+        run: |
+          for c in mysql mysqldump; do
+            echo "== $c -> $(command -v $c)"
+            cat "$(command -v $c)" 2>/dev/null | head -n 5
+          done
+          mysqldump --version
+
       - name: Replace Configuration Settings for env
         working-directory: ../magento2/dev/tests/integration
         run: |
