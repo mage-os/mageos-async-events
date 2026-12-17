@@ -175,9 +175,11 @@ jobs:
         working-directory: ../magento2/dev/tests/integration
         name: Run Integration Tests
 
-      # Magento redirects mysqldump's stderr into the dump file, so show it when the bootstrap fails
-      - name: Show mysqldump errors
+      # Magento redirects mysqldump's stderr into the dump file, so the file holds the full error if the bootstrap fails
+      - name: Upload database dump
         if: failure()
-        shell: bash
-        working-directory: ../magento2/dev/tests/integration/tmp
-        run: head -n 20 sandbox-*/setup_dump_*.sql
+        uses: actions/upload-artifact@v4
+        with:
+          name: setup-dump-${{ matrix.job_title }}
+          path: ../magento2/dev/tests/integration/tmp/sandbox-*/setup_dump_*.sql
+          if-no-files-found: warn
