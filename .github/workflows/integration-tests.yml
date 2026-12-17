@@ -157,6 +157,16 @@ jobs:
           COMPOSER_CACHE_DIR: ${{ steps.composer-cache.outputs.dir }}
           COMPOSER_AUTH: ${{ secrets.composer_auth }}
 
+      # Magento's integration framework shells out to `mysqldump`. The runner's MySQL 8.4 client fails against
+      # MariaDB (no information_schema.COLUMN_STATISTICS), so use the MariaDB client, which provides compatible
+      # `mysql` and `mysqldump` commands.
+      - name: Install MariaDB client
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y mariadb-client
+          mysqldump --version
+
       - name: Replace Configuration Settings for env
         working-directory: ../magento2/dev/tests/integration
         run: |
