@@ -22,13 +22,14 @@ jobs:
             'magento/project-community-edition:>=2.4.5 <2.4.6',
             'magento/project-community-edition:>=2.4.6 <2.4.7',
             'magento/project-community-edition:>=2.4.7 <2.4.8',
+            'magento/project-community-edition:>=2.4.8 <2.4.9',
           ]
         include:
           - magento: magento/project-community-edition:>=2.4.4 <2.4.5
             php: 8.1
             composer: 2
-            mysql: 'mysql:8.0'
-            elasticsearch: 'elasticsearch:7.16.3'
+            mysql: 'mariadb:10.4'
+            elasticsearch: 'elasticsearch:7.17.28'
             rabbitmq: 'rabbitmq:3.9-management'
             redis: 'redis:6.2'
             job_title: '2.4.4'
@@ -36,8 +37,8 @@ jobs:
           - magento: magento/project-community-edition:>=2.4.5 <2.4.6
             php: 8.1
             composer: 2
-            mysql: 'mysql:8.0'
-            elasticsearch: 'elasticsearch:7.16.3'
+            mysql: 'mariadb:10.6'
+            elasticsearch: 'elasticsearch:7.17.28'
             rabbitmq: 'rabbitmq:3.9-management'
             redis: 'redis:6.2'
             job_title: '2.4.5'
@@ -45,8 +46,8 @@ jobs:
           - magento: magento/project-community-edition:>=2.4.6 <2.4.7
             php: 8.2
             composer: 2.2
-            mysql: 'mysql:8.0'
-            elasticsearch: 'elasticsearch:7.17.9'
+            mysql: 'mariadb:10.6'
+            elasticsearch: 'elasticsearch:7.17.28'
             rabbitmq: 'rabbitmq:3.12-management'
             redis: 'redis:7.0'
             job_title: '2.4.6'
@@ -55,16 +56,26 @@ jobs:
             php: 8.3
             composer: 2.7
             mysql: 'mariadb:10.6'
-            elasticsearch: 'elasticsearch:7.17.9'
+            elasticsearch: 'elasticsearch:7.17.28'
             rabbitmq: 'rabbitmq:3.12-management'
             redis: 'redis:7.2'
             job_title: '2.4.7'
+
+          - magento: magento/project-community-edition:>=2.4.8 <2.4.9
+            php: 8.4
+            composer: 2.10
+            mysql: 'mariadb:11.8'
+            elasticsearch: 'opensearchproject/opensearch:3'
+            rabbitmq: 'rabbitmq:4.3-management'
+            redis: 'valkey/valkey:8.1'
+            job_title: '2.4.8'
 
     services:
       elasticsearch:
         image: ${{ matrix.elasticsearch }}
         env:
           discovery.type: single-node
+          DISABLE_SECURITY_PLUGIN: true
         options: >-
           --health-cmd "curl http://localhost:9200/_cluster/health"
           --health-interval 10s
@@ -82,7 +93,7 @@ jobs:
           MYSQL_ROOT_PASSWORD: rootpassword
         ports:
           - 3306:3306
-        options: --health-cmd="mysqladmin ping" --health-interval=10s --health-timeout=5s --health-retries=3
+        options: --health-cmd="mariadb-admin ping" --health-interval=10s --health-timeout=5s --health-retries=10
 
       rabbitmq:
         image: ${{ matrix.rabbitmq }}
@@ -134,6 +145,7 @@ jobs:
           composer config --no-interaction allow-plugins.dealerdirect/phpcodesniffer-composer-installer true
           composer config --no-interaction allow-plugins.laminas/laminas-dependency-plugin true
           composer config --no-interaction allow-plugins.magento/* true
+          composer config --no-interaction policy.advisories.block false
         name: Fixup Composer Plugins
         working-directory: '../magento2'
 
@@ -145,6 +157,32 @@ jobs:
           COMPOSER_CACHE_DIR: ${{ steps.composer-cache.outputs.dir }}
           COMPOSER_AUTH: ${{ secrets.composer_auth }}
 
+      - name: Install MariaDB client (TLS disabled)
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y mariadb-client
+
+          # The 11.x client requires TLS by default, but the older MariaDB service containers have none.
+          # Magento calls `mysql`/`mysqldump` with its own --defaults-file (so config files can't be used),
+          # so wrap them to disable TLS for this throwaway test database. The flag goes last because
+          # --defaults-file must be the first option.
+          mkdir -p "$RUNNER_TEMP/bin"
+          printf '#!/bin/sh\necho "mysqldump $* --skip-ssl" >> "%s/db-client.log"\nexec /usr/bin/mariadb-dump "$@" --skip-ssl\n' "$RUNNER_TEMP" > "$RUNNER_TEMP/bin/mysqldump"
+          printf '#!/bin/sh\necho "mysql $* --skip-ssl" >> "%s/db-client.log"\nexec /usr/bin/mariadb "$@" --skip-ssl\n' "$RUNNER_TEMP" > "$RUNNER_TEMP/bin/mysql"
+          chmod +x "$RUNNER_TEMP"/bin/*
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/bin/mysqldump" --version
+
+      - name: Check database client resolution
+        shell: bash
+        run: |
+          for c in mysql mysqldump; do
+            echo "== $c -> $(command -v $c)"
+            cat "$(command -v $c)" 2>/dev/null | head -n 5
+          done
+          mysqldump --version
+
       - name: Replace Configuration Settings for env
         working-directory: ../magento2/dev/tests/integration
         run: |
@@ -152,11 +190,24 @@ jobs:
           sed -i "s/'db-user' => 'root'/'db-user' => 'user'/" etc/install-config-mysql.php.dist
           sed -i "s/'db-password' => '123123q'/'db-password' => 'password'/" etc/install-config-mysql.php.dist
           sed -i "s/'elasticsearch-host' => 'localhost'/'elasticsearch-host' => '127.0.0.1'/" etc/install-config-mysql.php.dist
+          sed -i "s/'opensearch-host' => 'localhost'/'opensearch-host' => '127.0.0.1'/" etc/install-config-mysql.php.dist
           sed -i "s/'amqp-host' => 'localhost'/'amqp-host' => '127.0.0.1'/" etc/install-config-mysql.php.dist
           sed -i "s/'consumers-wait-for-messages' => '0'/'consumers-wait-for-messages' => '1'/" etc/install-config-mysql.php.dist
+          sed -i 's#</testsuites>#<testsuite name="mageos-async-events"><directory>../../../vendor/mage-os/mageos-async-events/Test/Integration</directory></testsuite></testsuites>#' phpunit.xml.dist
           mkdir etc/di/preferences/cli
           cp ../../../vendor/mage-os/mageos-async-events/Test/_files/ce.php ./etc/di/preferences/cli
 
-      - run: ../../../vendor/bin/phpunit ../../../vendor/mage-os/mageos-async-events/Test/Integration
+      - run: ../../../vendor/bin/phpunit --testsuite mageos-async-events
         working-directory: ../magento2/dev/tests/integration
         name: Run Integration Tests
+
+      # Magento redirects mysqldump's stderr into the dump file, so the file holds the full error if the bootstrap fails
+      - name: Upload database dump
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: setup-dump-${{ matrix.job_title }}
+          path: |
+            ${{ runner.workspace }}/magento2/dev/tests/integration/tmp/sandbox-*/setup_dump_*.sql
+            ${{ runner.temp }}/db-client.log
+          if-no-files-found: warn

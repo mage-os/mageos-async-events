@@ -14,7 +14,7 @@ jobs:
     if: contains(github.head_ref, 'feature')
     name: ${{ matrix.job_title }}
     strategy:
-      fail-fast: true
+      fail-fast: false
       matrix:
         magento:
           [
@@ -22,13 +22,14 @@ jobs:
             'magento/project-community-edition:>=2.4.5 <2.4.6',
             'magento/project-community-edition:>=2.4.6 <2.4.7',
             'magento/project-community-edition:>=2.4.7 <2.4.8',
+            'magento/project-community-edition:>=2.4.8 <2.4.9',
           ]
         include:
           - magento: magento/project-community-edition:>=2.4.4 <2.4.5
             php: 8.1
             composer: 2
-            mysql: 'mysql:8.0'
-            elasticsearch: 'elasticsearch:7.16.3'
+            mysql: 'mariadb:10.4'
+            elasticsearch: 'elasticsearch:7.17.28'
             rabbitmq: 'rabbitmq:3.9-management'
             redis: 'redis:6.2'
             job_title: '2.4.4'
@@ -36,8 +37,8 @@ jobs:
           - magento: magento/project-community-edition:>=2.4.5 <2.4.6
             php: 8.1
             composer: 2
-            mysql: 'mysql:8.0'
-            elasticsearch: 'elasticsearch:7.16.3'
+            mysql: 'mariadb:10.6'
+            elasticsearch: 'elasticsearch:7.17.28'
             rabbitmq: 'rabbitmq:3.9-management'
             redis: 'redis:6.2'
             job_title: '2.4.5'
@@ -45,8 +46,8 @@ jobs:
           - magento: magento/project-community-edition:>=2.4.6 <2.4.7
             php: 8.2
             composer: 2.2
-            mysql: 'mysql:8.0'
-            elasticsearch: 'elasticsearch:7.17.9'
+            mysql: 'mariadb:10.6'
+            elasticsearch: 'elasticsearch:7.17.28'
             rabbitmq: 'rabbitmq:3.12-management'
             redis: 'redis:7.0'
             job_title: '2.4.6'
@@ -55,16 +56,26 @@ jobs:
             php: 8.3
             composer: 2.7
             mysql: 'mariadb:10.6'
-            elasticsearch: 'elasticsearch:7.17.9'
+            elasticsearch: 'elasticsearch:7.17.28'
             rabbitmq: 'rabbitmq:3.12-management'
             redis: 'redis:7.2'
             job_title: '2.4.7'
+
+          - magento: magento/project-community-edition:>=2.4.8 <2.4.9
+            php: 8.4
+            composer: 2.10
+            mysql: 'mariadb:11.8'
+            elasticsearch: 'opensearchproject/opensearch:3'
+            rabbitmq: 'rabbitmq:4.3-management'
+            redis: 'valkey/valkey:8.1'
+            job_title: '2.4.8'
 
     services:
       elasticsearch:
         image: ${{ matrix.elasticsearch }}
         env:
           discovery.type: single-node
+          DISABLE_SECURITY_PLUGIN: true
         options: >-
           --health-cmd "curl http://localhost:9200/_cluster/health"
           --health-interval 10s
@@ -82,7 +93,7 @@ jobs:
           MYSQL_ROOT_PASSWORD: rootpassword
         ports:
           - 3306:3306
-        options: --health-cmd="mysqladmin ping" --health-interval=10s --health-timeout=5s --health-retries=3
+        options: --health-cmd="mariadb-admin ping" --health-interval=10s --health-timeout=5s --health-retries=10
 
       rabbitmq:
         image: ${{ matrix.rabbitmq }}
@@ -134,6 +145,7 @@ jobs:
           composer config --no-interaction allow-plugins.dealerdirect/phpcodesniffer-composer-installer true
           composer config --no-interaction allow-plugins.laminas/laminas-dependency-plugin true
           composer config --no-interaction allow-plugins.magento/* true
+          composer config --no-interaction policy.advisories.block false
         name: Fixup Composer Plugins
         working-directory: '../magento2'
 
@@ -148,21 +160,22 @@ jobs:
       - name: Replace Configuration Settings for env
         working-directory: ../magento2/dev/tests/api-functional
         run: |
-          cp phpunit_rest.xml.dist phpunit_rest.xml
-          cp config/install-config-mysql.php.dist config/install-config-mysql.php
+          tee phpunit_rest.xml < phpunit_rest.xml.dist
+          tee config/install-config-mysql.php < config/install-config-mysql.php.dist
           sed -i 's/name="TESTS_MAGENTO_INSTALLATION" value="disabled"/name="TESTS_MAGENTO_INSTALLATION" value="enabled"/' phpunit_rest.xml
           sed -i 's#http://magento.url#http://127.0.0.1:8082/index.php/#' phpunit_rest.xml
+          sed -i 's#</testsuites>#<testsuite name="mageos-async-events"><directory>../../../vendor/mage-os/mageos-async-events/Test/Api</directory></testsuite></testsuites>#' phpunit_rest.xml
           sed -i 's/value="admin"/value="Test Webservice User"/' phpunit_rest.xml
           sed -i 's/value="123123q"/value="Test Webservice API key"/' phpunit_rest.xml
           sed -i "s,http://localhost/,http://127.0.0.1:8082/index.php/," config/install-config-mysql.php
-          sed -i "s/'db-host'                      => 'localhost'/'db-host' => '127.0.0.1'/" config/install-config-mysql.php
-          sed -i "s/'db-user'                      => 'root'/'db-user' => 'user'/" config/install-config-mysql.php
-          sed -i "s/'db-password'                  => ''/'db-password' => 'password'/" config/install-config-mysql.php
-          sed -i "s/'elasticsearch-host'           => 'localhost'/'elasticsearch-host' => '127.0.0.1'/" config/install-config-mysql.php
+          sed -i -E "s/'db-host'[[:space:]]*=>[[:space:]]*'localhost'/'db-host' => '127.0.0.1'/" config/install-config-mysql.php
+          sed -i -E "s/'db-user'[[:space:]]*=>[[:space:]]*'root'/'db-user' => 'user'/" config/install-config-mysql.php
+          sed -i -E "s/'db-password'[[:space:]]*=>[[:space:]]*''/'db-password' => 'password'/" config/install-config-mysql.php
+          sed -i -E "s/'elasticsearch-host'[[:space:]]*=>[[:space:]]*'localhost'/'elasticsearch-host' => '127.0.0.1'/" config/install-config-mysql.php
 
       - run: |
           php -S 127.0.0.1:8082 -t ./pub/ ./phpserver/router.php &
           sleep 5
-          vendor/bin/phpunit -c $(pwd)/dev/tests/api-functional/phpunit_rest.xml vendor/mage-os/mageos-async-events/Test/Api
+          vendor/bin/phpunit -c $(pwd)/dev/tests/api-functional/phpunit_rest.xml --testsuite mageos-async-events
         working-directory: ../magento2
         name: Run API Functional Tests
