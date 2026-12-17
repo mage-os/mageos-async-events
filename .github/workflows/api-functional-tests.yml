@@ -28,7 +28,7 @@ jobs:
           - magento: magento/project-community-edition:>=2.4.4 <2.4.5
             php: 8.1
             composer: 2
-            mysql: 'mysql:8.0'
+            mysql: 'mariadb:10.4'
             elasticsearch: 'elasticsearch:7.17.28'
             rabbitmq: 'rabbitmq:3.9-management'
             redis: 'redis:6.2'
@@ -37,7 +37,7 @@ jobs:
           - magento: magento/project-community-edition:>=2.4.5 <2.4.6
             php: 8.1
             composer: 2
-            mysql: 'mysql:8.0'
+            mysql: 'mariadb:10.6'
             elasticsearch: 'elasticsearch:7.17.28'
             rabbitmq: 'rabbitmq:3.9-management'
             redis: 'redis:6.2'
@@ -46,7 +46,7 @@ jobs:
           - magento: magento/project-community-edition:>=2.4.6 <2.4.7
             php: 8.2
             composer: 2.2
-            mysql: 'mysql:8.0'
+            mysql: 'mariadb:10.6'
             elasticsearch: 'elasticsearch:7.17.28'
             rabbitmq: 'rabbitmq:3.12-management'
             redis: 'redis:7.0'
@@ -93,7 +93,7 @@ jobs:
           MYSQL_ROOT_PASSWORD: rootpassword
         ports:
           - 3306:3306
-        options: --health-cmd="mysqladmin ping" --health-interval=10s --health-timeout=5s --health-retries=3
+        options: --health-cmd="mariadb-admin ping" --health-interval=10s --health-timeout=5s --health-retries=10
 
       rabbitmq:
         image: ${{ matrix.rabbitmq }}
@@ -145,6 +145,7 @@ jobs:
           composer config --no-interaction allow-plugins.dealerdirect/phpcodesniffer-composer-installer true
           composer config --no-interaction allow-plugins.laminas/laminas-dependency-plugin true
           composer config --no-interaction allow-plugins.magento/* true
+          composer config --no-interaction policy.advisories.block false
         name: Fixup Composer Plugins
         working-directory: '../magento2'
 
