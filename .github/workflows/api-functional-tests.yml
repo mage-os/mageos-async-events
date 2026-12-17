@@ -180,10 +180,13 @@ jobs:
         working-directory: ../magento2
         name: Run API Functional Tests
 
-      - name: Dump async_event tables
+      - name: Output async_event tables
         if: always()
         shell: bash
         run: |
           container=$(docker ps --filter "ancestor=${{ matrix.mysql }}" --format '{{.ID}}' | head -n1)
-          docker exec "$container" mariadb-dump -uroot -prootpassword --skip-extended-insert --skip-comments \
-            magento_functional_tests async_event_subscriber async_event_subscriber_log || true
+          for table in async_event_subscriber async_event_subscriber_log; do
+            echo "== $table"
+            docker exec "$container" mariadb -uroot -prootpassword --table magento_functional_tests \
+              -e "SELECT * FROM $table" || true
+          done
