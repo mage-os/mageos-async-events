@@ -181,5 +181,5 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: setup-dump-${{ matrix.job_title }}
-          path: ../magento2/dev/tests/integration/tmp/sandbox-*/setup_dump_*.sql
+          path: ${{ runner.workspace }}/magento2/dev/tests/integration/tmp/sandbox-*/setup_dump_*.sql
           if-no-files-found: warn
