@@ -22,6 +22,7 @@ jobs:
             'magento/project-community-edition:>=2.4.5 <2.4.6',
             'magento/project-community-edition:>=2.4.6 <2.4.7',
             'magento/project-community-edition:>=2.4.7 <2.4.8',
+            'magento/project-community-edition:>=2.4.8 <2.4.9',
           ]
         include:
           - magento: magento/project-community-edition:>=2.4.4 <2.4.5

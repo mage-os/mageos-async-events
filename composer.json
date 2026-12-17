@@ -3,7 +3,7 @@
   "description": "An event-driven flexible async events module that allows you to process any event asynchronously.\n",
   "type": "magento2-module",
   "require": {
-    "php":  ">=8.1",
+    "php": ">=8.1",
     "magento/framework": "*",
     "cloudevents/sdk-php": "^1.1"
   },
@@ -17,12 +17,12 @@
     "squizlabs/php_codesniffer": "~3.5",
     "magento/magento-coding-standard": "*"
   },
-    "license": [
+  "license": [
     "MIT"
   ],
   "autoload": {
     "files": [
-        "registration.php"
+      "registration.php"
     ],
     "psr-4": {
       "MageOS\\AsyncEvents\\": ""
