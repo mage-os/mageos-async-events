@@ -65,9 +65,9 @@ jobs:
             php: 8.4
             composer: 2.10
             mysql: 'mariadb:11.8'
-            elasticsearch: 'opensearch:3'
+            elasticsearch: 'opensearchproject/opensearch:3'
             rabbitmq: 'rabbitmq:4.3-management'
-            redis: 'valkey:8.1'
+            redis: 'valkey/valkey:8.1'
             job_title: '2.4.8'
 
     services:
