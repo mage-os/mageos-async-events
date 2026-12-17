@@ -174,3 +174,10 @@ jobs:
       - run: ../../../vendor/bin/phpunit --testsuite mageos-async-events
         working-directory: ../magento2/dev/tests/integration
         name: Run Integration Tests
+
+      # Magento redirects mysqldump's stderr into the dump file, so show it when the bootstrap fails
+      - name: Show mysqldump errors
+        if: failure()
+        shell: bash
+        working-directory: ../magento2/dev/tests/integration/tmp
+        run: head -n 20 sandbox-*/setup_dump_*.sql
