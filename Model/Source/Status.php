@@ -7,6 +7,9 @@ use Magento\Framework\Data\OptionSourceInterface;
 
 class Status implements OptionSourceInterface
 {
+    /**
+     * @inheritDoc
+     */
     public function toOptionArray()
     {
         return [

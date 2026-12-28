@@ -57,10 +57,10 @@ class AsyncEventSubscriber implements
      * @param IndexerHandlerFactory $indexerHandlerFactory
      * @param AsyncEventSubscriberLogs $asyncEventSubscriberLogsDataProvider
      * @param AsyncEvent $asyncEventScopeResolver
-     * @param IndexStructure $indexStructure
      * @param Config $config
      * @param ElasticsearchFactory $adapterFactory
      * @param AsyncEventLogMapper $loggerMapper
+     * @param IndexStructureFactory $indexStructureFactory
      * @param array $data
      * @param int|null $batchSize
      * @param DeploymentConfig|null $deploymentConfig
@@ -120,7 +120,6 @@ class AsyncEventSubscriber implements
 
         if ($entityIds === null) {
             $asyncEventDimension = $dimensions[AsyncEventDimensionProvider::DIMENSION_NAME]->getValue();
-
 
             $saveHandler->cleanIndex($dimensions);
             $saveHandler->saveIndex(

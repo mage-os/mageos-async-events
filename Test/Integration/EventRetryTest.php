@@ -1,114 +1,102 @@
 <?php
 
+declare(strict_types=1);
+
 namespace MageOS\AsyncEvents\Test\Integration;
 
+use GuzzleHttp\Client;
+use GuzzleHttp\Handler\MockHandler;
+use GuzzleHttp\HandlerStack;
+use GuzzleHttp\Psr7\Response;
 use MageOS\AsyncEvents\Helper\QueueMetadataInterface;
 use MageOS\AsyncEvents\Model\Config;
+use MageOS\AsyncEvents\Service\AsyncEvent\HttpNotifier;
+use Magento\Framework\App\DeploymentConfig;
 use Magento\Framework\App\ResourceConnection;
+use Magento\Framework\MessageQueue\ConsumerFactory;
 use Magento\Framework\MessageQueue\PublisherInterface;
 use Magento\Framework\Serialize\Serializer\Json;
+use Magento\TestFramework\Fixture\AppIsolation;
+use Magento\TestFramework\Fixture\Config as ConfigFixture;
+use Magento\TestFramework\Fixture\DataFixture;
 use Magento\TestFramework\Helper\Amqp;
 use Magento\TestFramework\Helper\Bootstrap;
-use Magento\TestFramework\MessageQueue\EnvironmentPreconditionException;
-use Magento\TestFramework\MessageQueue\PreconditionFailedException;
-use Magento\TestFramework\MessageQueue\PublisherConsumerController;
 use PHPUnit\Framework\TestCase;
 
+#[AppIsolation(true)]
+#[DataFixture('MageOS_AsyncEvents::Test/_files/http_async_events.php')]
 class EventRetryTest extends TestCase
 {
-    /** @var Amqp|null */
-    private ?Amqp $helper;
-
-    /** @var PublisherInterface|null */
-    private ?PublisherInterface $publisher;
-
-    /** @var Json|null */
-    private ?Json $json;
-
-    /** @var ResourceConnection|null */
-    private ?ResourceConnection $connection;
-
-    protected function setUp(): void
+    /**
+     * The trigger publisher and consumer must agree on both the database and AMQP transports.
+     */
+    public function testTriggerDelivery(): void
     {
-        Bootstrap::getObjectManager()->configure([
-            'preferences' => [
-                Config::class => TestConfig::class
-            ]
-        ]);
+        $this->publishAndConsume(new Response(200, [], 'delivered'));
 
-        $this->helper = Bootstrap::getObjectManager()->create(Amqp::class);
-        $this->publisher = Bootstrap::getObjectManager()->create(PublisherInterface::class);
-        $this->json = Bootstrap::getObjectManager()->create(Json::class);
-        $this->connection = Bootstrap::getObjectManager()->get(ResourceConnection::class);
-
-        if (!$this->helper->isAvailable()) {
-            $this->fail('This test relies on RabbitMQ Management Plugin.');
-        }
+        $logs = $this->getDeliveries();
+        self::assertCount(1, $logs);
+        self::assertSame(1, (int) $logs[0]['success']);
+        self::assertSame('delivered', $logs[0]['response_data']);
     }
 
     /**
-     * Test event retries
-     *
-     * Disable database isolation because the transactions need to be committed so that the consumer can
-     * retrieve the subscriptions from database in a separate consumer process.
-     *
-     * @magentoDataFixture MageOS_AsyncEvents::Test/_files/http_async_events.php
-     * @magentoDbIsolation disabled
+     * Delayed retries require RabbitMQ. Keep the queue and HTTP notifier real, replacing only the remote endpoint.
      */
-    public function testRetry()
+    #[ConfigFixture('system/async_events/max_deaths', 3)]
+    public function testRetry(): void
     {
-        $this->publisher->publish(
+        $objects = Bootstrap::getObjectManager();
+        if (!$objects->get(DeploymentConfig::class)->get(Amqp::CONFIG_PATH_HOST)) {
+            self::markTestSkipped('Delayed retries require RabbitMQ.');
+        }
+
+        $this->publishAndConsume(...array_fill(0, 4, new Response(503, ['Retry-After' => '1'], 'unavailable')));
+        $consumer = $objects->get(ConsumerFactory::class)->get('event.retry.consumer');
+        $deadline = microtime(true) + 20;
+        do {
+            usleep(100000);
+            $consumer->process(1);
+            $logs = $this->getDeliveries();
+        } while (count($logs) < 4 && microtime(true) < $deadline);
+
+        self::assertCount(4, $logs);
+        self::assertCount(1, array_unique(array_column($logs, 'uuid')));
+        self::assertSame(array_fill(0, 4, 'unavailable'), array_column($logs, 'response_data'));
+    }
+
+    /**
+     * Run the configured consumer in this process so it sees the test event and the stub HTTP responses.
+     *
+     * @param Response ...$responses
+     * @return void
+     */
+    private function publishAndConsume(Response ...$responses): void
+    {
+        $objects = Bootstrap::getObjectManager();
+        $objects->addSharedInstance($objects->create(TestConfig::class), Config::class);
+        $client = new Client(['handler' => HandlerStack::create(new MockHandler($responses))]);
+        $objects->addSharedInstance($objects->create(HttpNotifier::class, ['client' => $client]), HttpNotifier::class);
+        $objects->get(PublisherInterface::class)->publish(
             QueueMetadataInterface::EVENT_QUEUE,
-            [
-                'example.event',
-                $this->json->serialize([
-                    'countryId' => 'AU'
-                ]),
-            ]
+            ['example.event', $objects->get(Json::class)->serialize(['countryId' => 'AU'])]
         );
+        $objects->get(ConsumerFactory::class)->get('event.trigger.consumer')->process(1);
+    }
 
-        $consumerInitParams = Bootstrap::getInstance()->getAppInitParams();
-
-        $consumerInitParams['TESTS_BASE_DIR'] = INTEGRATION_TESTS_DIR;
-        $consumerInitParams['INTEGRATION_TESTS_CLI_AUTOLOADER'] = INTEGRATION_TESTS_DIR . '/framework/autoload.php';
-
-        $publisherConsumerController = Bootstrap::getObjectManager()->create(
-            PublisherConsumerController::class,
-            [
-                'consumers' => ['event.trigger.consumer', 'event.retry.consumer'],
-                'logFilePath' => TESTS_TEMP_DIR . "/MessageQueueTestLog.txt",
-                'maxMessages' => 10,
-                'appInitParams' => $consumerInitParams
-            ]
+    /**
+     * Get the delivery attempts for the fixture subscription.
+     *
+     * @return array
+     */
+    private function getDeliveries(): array
+    {
+        $resource = Bootstrap::getObjectManager()->get(ResourceConnection::class);
+        $connection = $resource->getConnection();
+        return $connection->fetchAll(
+            $connection->select()
+                ->from($resource->getTableName('async_event_subscriber_log'), ['uuid', 'success', 'response_data'])
+                ->where('subscription_id = ?', 1)
         );
-
-        try {
-            $publisherConsumerController->startConsumers();
-            sleep(16);
-        } catch (EnvironmentPreconditionException $e) {
-            $this->markTestSkipped($e->getMessage());
-        } catch (PreconditionFailedException $e) {
-            $this->fail(
-                $e->getMessage()
-            );
-        } finally {
-            $publisherConsumerController->stopConsumers();
-        }
-
-        $table = $this->connection->getTableName('async_event_subscriber_log');
-        $connection = $this->connection->getConnection();
-        $select = $connection->select()
-            ->from($table, 'uuid')
-            ->columns(['events' => new \Zend_Db_Expr('COUNT(*)')])
-            ->group('uuid');
-
-        $events = $connection->fetchAll($select);
-
-        $this->assertNotEmpty($events);
-
-        foreach ($events as $event) {
-            // A batch should be retired for 3 times after the first attempt. 1 + 3
-            $this->assertEquals(4, $event['events']);
-        }
     }
 }

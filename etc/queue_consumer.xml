@@ -1,7 +1,8 @@
 <?xml version="1.0"?>
 <config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="urn:magento:framework-message-queue:etc/consumer.xsd">
-    <consumer name="event.trigger.consumer" queue="event.trigger" connection="amqp"
+    <!-- No connection: env.php decides, like for the publisher. The retry consumer needs RabbitMQ. -->
+    <consumer name="event.trigger.consumer" queue="event.trigger"
               consumerInstance="Magento\Framework\MessageQueue\Consumer"
               handler="MageOS\AsyncEvents\Model\AsyncEventTriggerHandler::process"/>
 
