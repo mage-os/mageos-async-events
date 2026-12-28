@@ -15,16 +15,91 @@ jobs:
   compute_matrix:
     runs-on: ubuntu-latest
     outputs:
-      matrix: ${{ steps.supported-version.outputs.matrix }}
+      matrix: ${{ steps.prepare.outputs.matrix }}
+      magento249: ${{ steps.prepare.outputs.magento249 }}
     steps:
-      - uses: actions/checkout@v7
-      - uses: graycoreio/github-actions-magento2/supported-version@v9.3.0
+      - uses: graycoreio/github-actions-magento2/supported-version@98d5e6a16f0b63de93818c4504c25e35c8d57edd # v10.0.0
         id: supported-version
         with:
           project: ecosystem
-      - run: echo ${{ steps.supported-version.outputs.matrix }}
+      - name: Expose the RabbitMQ management API and separate the Magento 2.4.9 fixture
+        id: prepare
+        env:
+          MATRIX: ${{ steps.supported-version.outputs.matrix }}
+        run: |
+          matrix=$(jq -c '
+            (.include[] | select(.services.rabbitmq) | .services.rabbitmq.ports)
+            |= (. + ["127.0.0.1:15672:15672"] | unique)
+          ' <<< "$MATRIX")
+
+          # Keep 2.4.9 covered below until Graycore handles PKSA-b9nx-czcm-7mvn.
+          project=magento/project-community-edition:2.4.9
+          jq -r --arg project "$project" '
+            "matrix=" + (.include |= map(select(.magento != $project)) | tojson),
+            ("magento249=" + (.include |= map(select(.magento == $project)
+              | del(.services.nginx, .services["php-fpm"])) | select(.include | length > 0) | tojson))
+          ' <<< "$matrix" >> "$GITHUB_OUTPUT"
+
   check-extension:
     needs: compute_matrix
-    uses: graycoreio/github-actions-magento2/.github/workflows/check-extension.yaml@v9.3.0
+    uses: graycoreio/github-actions-magento2/.github/workflows/check-extension.yaml@98d5e6a16f0b63de93818c4504c25e35c8d57edd # v10.0.0
     with:
       matrix: ${{ needs.compute_matrix.outputs.matrix }}
+
+  magento249:
+    name: Compile and test Magento 2.4.9
+    needs: compute_matrix
+    if: needs.compute_matrix.outputs.magento249 != ''
+    strategy:
+      matrix: ${{ fromJSON(needs.compute_matrix.outputs.magento249) }}
+    runs-on: ${{ matrix.os }}
+    services: ${{ matrix.services }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: graycoreio/github-actions-magento2/setup-magento@98d5e6a16f0b63de93818c4504c25e35c8d57edd # v10.0.0
+        id: shop
+        with:
+          mode: extension
+          php-version: ${{ matrix.php }}
+          tools: composer:v${{ matrix.composer }}
+          magento_version: ${{ matrix.magento }}
+          magento_repository: ${{ matrix.repository }}
+      - name: Allow the required Predis 2 in this disposable shop only, keeping audit reports intact
+        working-directory: ${{ steps.shop.outputs.path }}
+        run: |
+          composer config --merge --json audit.ignore '{
+            "PKSA-b9nx-czcm-7mvn": {"apply":"block","reason":"Magento 2.4.9 requires Predis 2 (GHSA-76pm-m236-89rf)"}
+          }'
+      - uses: graycoreio/github-actions-magento2/require-extension@98d5e6a16f0b63de93818c4504c25e35c8d57edd # v10.0.0
+        with:
+          path: ${{ steps.shop.outputs.path }}
+      - uses: graycoreio/github-actions-magento2/cache-magento@98d5e6a16f0b63de93818c4504c25e35c8d57edd # v10.0.0
+        with:
+          working-directory: ${{ steps.shop.outputs.path }}
+          composer_cache_key: ${{ matrix.magento }}
+      - run: composer install
+        working-directory: ${{ steps.shop.outputs.path }}
+        env:
+          COMPOSER_MIRROR_PATH_REPOS: '1'
+      - uses: graycoreio/github-actions-magento2/setup-di-compile@98d5e6a16f0b63de93818c4504c25e35c8d57edd # v10.0.0
+        with:
+          path: ${{ steps.shop.outputs.path }}
+      - name: Run integration tests
+        working-directory: ${{ steps.shop.outputs.path }}/dev/tests/integration
+        env:
+          MYSQL_PWD: ${{ matrix.services.mariadb.env.MYSQL_ROOT_PASSWORD }}
+          DB_USER: ${{ matrix.services.mariadb.env.MYSQL_USER }}
+          DB_PASSWORD: ${{ matrix.services.mariadb.env.MYSQL_PASSWORD }}
+        run: |
+          mysql -h127.0.0.1 -uroot -e 'SET GLOBAL log_bin_trust_function_creators = 1;'
+          cat > etc/install-config-mysql.php <<'PHP'
+          <?php
+          return array_replace(require __DIR__ . '/install-config-mysql.php.dist', [
+              'db-host' => '127.0.0.1',
+              'db-user' => getenv('DB_USER'),
+              'db-password' => getenv('DB_PASSWORD'),
+              'opensearch-host' => '127.0.0.1',
+              'amqp-host' => '127.0.0.1',
+          ]);
+          PHP
+          ../../../vendor/bin/phpunit -c phpunit.xml.dist ../../../vendor/mage-os/mageos-async-events/Test/Integration
