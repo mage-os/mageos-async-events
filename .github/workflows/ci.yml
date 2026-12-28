@@ -35,9 +35,12 @@ jobs:
           # Keep 2.4.9 covered below until Graycore handles PKSA-b9nx-czcm-7mvn.
           project=magento/project-community-edition:2.4.9
           jq -r --arg project "$project" '
-            "matrix=" + (.include |= map(select(.magento != $project)) | tojson),
-            ("magento249=" + (.include |= map(select(.magento == $project)
-              | del(.services.nginx, .services["php-fpm"])) | select(.include | length > 0) | tojson))
+            # GitHub schedules every value in magento, even without a matching include row.
+            def as_matrix: {magento: map(.magento), include: .} | tojson;
+            .include |
+            ("matrix=" + (map(select(.magento != $project)) | as_matrix)),
+            ("magento249=" + (map(select(.magento == $project)
+              | del(.services.nginx, .services["php-fpm"])) | select(length > 0) | as_matrix))
           ' <<< "$matrix" >> "$GITHUB_OUTPUT"
 
   check-extension:
