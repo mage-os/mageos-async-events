@@ -96,13 +96,15 @@
     <!-- Elasticsearch Indexing -->
     <type name="MageOS\AsyncEvents\Model\Indexer\AsyncEventSubscriber">
         <arguments>
-            <argument name="dimensionProvider" xsi:type="object" shared="false">\MageOS\AsyncEvents\Model\Indexer\AsyncEventDimensionProvider</argument>
+            <argument name="dimensionProvider" xsi:type="object"
+                      shared="false">\MageOS\AsyncEvents\Model\Indexer\AsyncEventDimensionProvider</argument>
         </arguments>
     </type>
 
     <type name="\MageOS\AsyncEvents\Model\Indexer\IndexStructure">
         <arguments>
-            <argument name="scopeResolver" xsi:type="object" shared="false">\MageOS\AsyncEvents\Model\Resolver\AsyncEvent</argument>
+            <argument name="scopeResolver" xsi:type="object"
+                      shared="false">\MageOS\AsyncEvents\Model\Resolver\AsyncEvent</argument>
         </arguments>
     </type>
 

@@ -15,6 +15,9 @@ use Zend_Db_Expr;
 
 class AsyncEventSubscriberLogs
 {
+    /**
+     * @var AdapterInterface
+     */
     private AdapterInterface $connection;
 
     private const DEPLOYMENT_CONFIG_INDEXER_BATCHES_PREFIX = 'indexer/batch_size/';
@@ -58,6 +61,12 @@ class AsyncEventSubscriberLogs
         return $logCollection;
     }
 
+    /**
+     * Yield log rows keyed by log ID in batches for the specified event.
+     *
+     * @param string $asyncEvent
+     * @return Generator
+     */
     public function rebuildIndex(string $asyncEvent): Generator
     {
         $tableName = $this->resource->getTableName('async_event_subscriber_log');
