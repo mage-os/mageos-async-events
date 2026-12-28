@@ -6,6 +6,7 @@ namespace MageOS\AsyncEvents\Test\Integration;
 
 use CloudEvents\V1\CloudEventImmutable;
 use MageOS\AsyncEvents\Service\AsyncEvent\RetryManager;
+use Magento\Framework\App\DeploymentConfig;
 use Magento\TestFramework\Helper\Amqp;
 use Magento\TestFramework\Helper\Bootstrap;
 use PHPUnit\Framework\TestCase;
@@ -25,6 +26,9 @@ class FailoverTopologyTest extends TestCase
 
     protected function setUp(): void
     {
+        if (!Bootstrap::getObjectManager()->get(DeploymentConfig::class)->get(Amqp::CONFIG_PATH_HOST)) {
+            self::markTestSkipped('Failover queues require RabbitMQ.');
+        }
         $this->helper = Bootstrap::getObjectManager()->create(Amqp::class);
         $this->retryManager = Bootstrap::getObjectManager()->create(RetryManager::class);
 
